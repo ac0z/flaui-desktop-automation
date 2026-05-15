@@ -1,0 +1,55 @@
+name: Desktop Automation Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: FlaUI Tests (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore src/FlaUI.Desktop.Tests/FlaUI.Desktop.Tests.csproj
+
+      - name: Build
+        run: dotnet build src/FlaUI.Desktop.Tests/FlaUI.Desktop.Tests.csproj --no-restore --configuration Release
+
+      - name: Run smoke tests
+        run: >
+          dotnet test src/FlaUI.Desktop.Tests/FlaUI.Desktop.Tests.csproj
+          --no-build
+          --configuration Release
+          --filter "Category=Smoke"
+          --logger "trx;LogFileName=smoke-results.trx"
+          --results-directory reports/
+        env:
+          APP_PATH: ${{ secrets.APP_PATH }}
+          DEFAULT_TIMEOUT_MS: "15000"
+          SCREENSHOT_ON_FAILURE: "true"
+
+      - name: Publish TRX results
+        uses: dorny/test-reporter@v1
+        if: always()
+        with:
+          name: Smoke Test Results
+          path: reports/*.trx
+          reporter: dotnet-trx
+
+      - name: Upload screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-screenshots-${{ github.run_id }}
+          path: reports/screenshots/
